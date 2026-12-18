@@ -41,6 +41,24 @@ import android.app.AlarmManager
 import android.content.Intent
 import androidx.core.net.toUri
 
+import androidx.compose.foundation.background
+
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Schedule
+
+
+import androidx.compose.ui.graphics.Color
+
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.ui.draw.shadow
+
+import androidx.compose.foundation.Image
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.ContentScale
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -73,9 +91,18 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MainScreen() {
 
+    var isVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { isVisible = true }
+
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("yawmi_prefs", Context.MODE_PRIVATE) }
     val gson = remember { Gson() }
+
+
+    LaunchedEffect(Unit) {
+        val window = (context as android.app.Activity).window
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = true
+    }
 
     // Запрос разрешения на уведомления (Android 13+)
     val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -126,145 +153,265 @@ fun MainScreen() {
     var showTimePicker by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp)
-    ) {
-        Text(
-            text = "Yaw-Mi",
-            style = MaterialTheme.typography.headlineMedium
-        )
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = "Yaw-Mi",
+                        fontFamily = com.example.yawmi.ui.theme.AppFontFamily,
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = { /* Здесь будет открываться меню */ }) {
+                        Icon(
+                            imageVector = androidx.compose.material.icons.Icons.Default.Menu,
+                            contentDescription = "Меню",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
 
-        Spacer(modifier = Modifier.height(16.dp))
+                    containerColor = MaterialTheme.colorScheme.surface,
 
-        // Текстовое поле
-        OutlinedTextField(
-            value = eventTitle,
-            onValueChange = { eventTitle = it },
-            label = { Text("Название события") },
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Кнопки выбора ДАТЫ и ВРЕМЕНИ в ряд
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // Кнопка даты
-            Button(
-                onClick = { showDatePicker = true },
-                modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary)
+                    titleContentColor = MaterialTheme.colorScheme.primary
+                ),
+                modifier = Modifier.shadow(4.dp)
+            )
+        }
+    ) { paddingValues ->
+        Box(modifier = Modifier.fillMaxSize()) {
+            // 1. Котик на фоне
+            Image(
+                painter = painterResource(id = R.drawable.cat_bg),
+                contentDescription = null,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomEnd)
+                    .alpha(0.08f),
+                contentScale = ContentScale.FillWidth
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background.copy(alpha = 0.0f)) // Фон приложения
+                    .padding(paddingValues)
+                    .padding(16.dp)
             ) {
-                val dateText = java.text.SimpleDateFormat("dd.MM", java.util.Locale.getDefault()).format(Date(selectedTime))
-                Text(dateText)
-            }
 
-            // Кнопка времени
-            Button(
-                onClick = { showTimePicker = true },
-                modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
-            ) {
-                val timeText = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(Date(selectedTime))
-                Text(timeText)
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Button(
-            onClick = {
-                if (eventTitle.isNotBlank() && selectedTime > System.currentTimeMillis()) {
-                    // ...
-                } else if (eventTitle.isNotBlank() && selectedTime <= System.currentTimeMillis()) {
-                    android.widget.Toast.makeText(context, "Нельзя добавить событие в прошлом!", android.widget.Toast.LENGTH_SHORT).show()
-                }
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Добавить событие")
-        }
-
-        // Тестовая кнопка
-        Button(
-            onClick = {
-                // Вызываем наше уведомление
-                showNotification(
-                    context = context,
-                    title = "Ями тест",
-                    message = "Это тестовое уведомление! Работает."
-                )
-            },
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-        ) {
-            Text("Проверить уведомление")
-        }
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-
-        // Список
-        LazyColumn(
-            modifier = Modifier.weight(1f) // Добавляем weight, чтобы список занимал оставшееся место и не выталкивал кнопки
-        ) {
-            items(
-                items = eventList,
-                key = { it.id } // <--- ВОТ ЭТО ГЛАВНОЕ! Говорим Compose отслеживать уникальный ID каждого элемента
-            ) { event ->
+                // Карточка для создания события
                 Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp), // Тень
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween, // Раздвигаем текст и кнопку по краям
-                        verticalAlignment = Alignment.CenterVertically // Выравниваем по центру по высоте
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) { // weight(1f) заставляет текст занимать всё свободное место
-                            Text(text = event.title, style = MaterialTheme.typography.bodyLarge)
-                            val dateTimeText = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(Date(event.timeInMillis))
-                            Text(
-                                text = dateTimeText,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        OutlinedTextField(
+                            value = eventTitle,
+                            onValueChange = { eventTitle = it },
+                            label = { Text("Что нужно сделать?") },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.medium // Закругленные углы
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // Кнопки даты и времени
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            // Дата (OutlineButton)
+                            OutlinedButton(
+                                onClick = { showDatePicker = true },
+                                modifier = Modifier.weight(1f),
+                                shape = MaterialTheme.shapes.medium,
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                                )
+                            ) {
+                                Icon(
+                                    imageVector = androidx.compose.material.icons.Icons.Default.DateRange,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                val dateText =
+                                    java.text.SimpleDateFormat(
+                                        "dd.MM",
+                                        java.util.Locale.getDefault()
+                                    )
+                                        .format(Date(selectedTime))
+                                Text(dateText, color = MaterialTheme.colorScheme.primary)
+                            }
+
+                            // Время (OutlineButton)
+                            OutlinedButton(
+                                onClick = { showTimePicker = true },
+                                modifier = Modifier.weight(1f),
+                                shape = MaterialTheme.shapes.medium,
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                                )
+                            ) {
+
+                                Icon(
+                                    imageVector = androidx.compose.material.icons.Icons.Default.Schedule,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                val timeText =
+                                    java.text.SimpleDateFormat(
+                                        "HH:mm",
+                                        java.util.Locale.getDefault()
+                                    )
+                                        .format(Date(selectedTime))
+                                Text(timeText, color = MaterialTheme.colorScheme.primary)
+                            }
                         }
 
-                        // Кнопка удаления (иконка корзины)
-                        IconButton(
-                            onClick = {
-                                // 1. Отменяем будильник в системе!
-                                val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
-                                val intent = android.content.Intent(context, ReminderReceiver::class.java)
-                                val pendingIntent = android.app.PendingIntent.getBroadcast(
-                                    context,
-                                    event.id,
-                                    intent,
-                                    android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
-                                )
-                                alarmManager.cancel(pendingIntent) // Отменяем будильник
+                        Spacer(modifier = Modifier.height(12.dp))
 
-                                // 2. Удаляем из списка и сохраняем
-                                eventList.remove(event)
-                                saveEvents()
-                            }
+                        Button(
+                            onClick = {
+                                if (eventTitle.isNotBlank() && selectedTime > System.currentTimeMillis()) {
+                                    val newEvent = EventItem(
+                                        id = if (eventList.isEmpty()) 1 else eventList.maxOf { it.id } + 1,
+                                        title = eventTitle,
+                                        timeInMillis = selectedTime
+                                    )
+                                    eventList.add(newEvent)
+                                    saveEvents()
+                                    scheduleAlarm(context, newEvent)
+                                    eventTitle = ""
+                                } else {
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        "Заполните поле и выберите будущее время",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.medium
                         ) {
-                            Icon(
-                                imageVector = androidx.compose.material.icons.Icons.Default.Delete,
-                                contentDescription = "Удалить",
-                                tint = MaterialTheme.colorScheme.error // Красный цвет
+                            Text("Добавить событие")
+                        }
+                    }
+                }
+
+
+                Spacer(modifier = Modifier.height(16.dp))
+                // Список
+                LazyColumn(
+                    modifier = Modifier.weight(1f) // Список занимает оставшееся место и не выталкивает кнопки
+                ) {
+                    items(
+                        items = eventList,
+                        key = { it.id }
+                    ) { event ->
+
+                        var itemVisible by remember { mutableStateOf(false) }
+
+                        LaunchedEffect(Unit) {
+                            // Задержка 100 мс * ID события (или индекс).
+                            // Чтобы не ждать слишком долго, ограничил задержку максимумом в 500 мс.
+                            val delayMs = (event.id * 50L).coerceAtMost(500L)
+                            kotlinx.coroutines.delay(delayMs)
+                            itemVisible = true
+                        }
+
+                        // 3. Оборачиваем карточку в AnimatedVisibility
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = itemVisible,
+                            enter = androidx.compose.animation.fadeIn(
+                                animationSpec = androidx.compose.animation.core.tween(500)
+                            ) + androidx.compose.animation.slideInVertically(
+                                initialOffsetY = { it / 2 },
+                                animationSpec = androidx.compose.animation.core.tween(500)
                             )
+                        ) {
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .animateItem()
+                                    .padding(vertical = 6.dp),
+
+                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                shape = MaterialTheme.shapes.medium
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = event.title,
+                                            style = MaterialTheme.typography.titleMedium, // Чуть жирнее
+                                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
+                                        )
+                                        val dateTimeText =
+                                            java.text.SimpleDateFormat(
+                                                "dd.MM.yyyy HH:mm",
+                                                Locale.getDefault()
+                                            )
+                                                .format(Date(event.timeInMillis))
+                                        Text(
+                                            text = dateTimeText,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+
+                                    IconButton(
+                                        onClick = {
+                                            // 1. Отменяем будильник в системе!
+                                            val alarmManager =
+                                                context.getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
+                                            val intent =
+                                                android.content.Intent(
+                                                    context,
+                                                    ReminderReceiver::class.java
+                                                )
+                                            val pendingIntent =
+                                                android.app.PendingIntent.getBroadcast(
+                                                    context,
+                                                    event.id,
+                                                    intent,
+                                                    android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+                                                )
+                                            alarmManager.cancel(pendingIntent) // Отменяем будильник
+
+                                            // 2. Удаляем из списка и сохраняем
+                                            eventList.remove(event)
+                                            saveEvents()
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = androidx.compose.material.icons.Icons.Default.Delete,
+                                            contentDescription = "Удалить",
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+
 
         // Кнопка очистки прошедших событий
         if (eventList.isNotEmpty()) { // Показываем кнопку только если есть события
@@ -339,7 +486,7 @@ fun MainScreen() {
                 datePickerDialog.show()
             }
         }
-    }
+
 }
 
 @Preview(showBackground = true)
